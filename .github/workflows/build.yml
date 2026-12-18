@@ -1,0 +1,66 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      # TDLib (টেলিগ্রামের অফিসিয়াল লাইব্রেরি) একবার বিল্ড হলে ক্যাশে থাকে, পরের বিল্ড দ্রুত হবে
+      - name: Restore TDLib cache
+        id: tdcache
+        uses: actions/cache@v4
+        with:
+          path: tdlib-out
+          key: tdlib-android-v1
+
+      - name: Build TDLib (প্রথমবার ৪০-৬০ মিনিট লাগতে পারে)
+        if: steps.tdcache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/tdlib/td.git
+          cd td/example/android
+          docker build --output "$GITHUB_WORKSPACE/tdlib-out" .
+
+      - name: Copy TDLib files into the app
+        run: |
+          set -e
+          # জিপ আকারে থাকলে খুলে নেওয়া
+          for z in $(find tdlib-out -name '*.zip' ! -name '*debug*'); do
+            unzip -oq "$z" -d tdlib-out/unzipped
+          done
+          JAVA_FILE=$(find tdlib-out -name TdApi.java ! -path '*debug*' ! -path '*javadoc*' | head -1)
+          test -n "$JAVA_FILE" || { echo "TdApi.java পাওয়া যায়নি"; find tdlib-out | head -50; exit 1; }
+          mkdir -p app/src/main/java/org/drinkless/tdlib
+          cp "$(dirname "$JAVA_FILE")"/*.java app/src/main/java/org/drinkless/tdlib/
+          for abi in arm64-v8a armeabi-v7a; do
+            SO=$(find tdlib-out -path "*/$abi/libtdjni.so" ! -path '*debug*' | head -1)
+            test -n "$SO" || { echo "$abi এর libtdjni.so পাওয়া যায়নি"; exit 1; }
+            mkdir -p app/src/main/jniLibs/$abi
+            cp "$SO" app/src/main/jniLibs/$abi/
+          done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build release APK
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: gradle :app:assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TeleMulti-APK
+          path: app/build/outputs/apk/release/*.apk

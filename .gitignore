@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+# TDLib থেকে অটো কপি হয়, গিটে রাখার দরকার নেই
+app/src/main/jniLibs/
+app/src/main/java/org/
+tdlib-out/
+td/
