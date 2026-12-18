@@ -15,7 +15,7 @@ jobs:
       # TDLib (টেলিগ্রামের অফিসিয়াল লাইব্রেরি) একবার বিল্ড হলে ক্যাশে থাকে, পরের বিল্ড দ্রুত হবে
       - name: Restore TDLib cache
         id: tdcache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: tdlib-out
           key: tdlib-android-v1
@@ -26,6 +26,14 @@ jobs:
           git clone --depth 1 https://github.com/tdlib/td.git
           cd td/example/android
           docker build --output "$GITHUB_WORKSPACE/tdlib-out" .
+
+      # TDLib বিল্ড শেষ হওয়া মাত্র ক্যাশে রাখা, যাতে পরে APK বিল্ড ফেল করলেও এটা হারিয়ে না যায়
+      - name: Save TDLib cache
+        if: steps.tdcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: tdlib-out
+          key: tdlib-android-v1
 
       - name: Copy TDLib files into the app
         run: |
